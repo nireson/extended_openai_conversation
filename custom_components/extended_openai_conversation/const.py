@@ -11,6 +11,8 @@ DEFAULT_CONF_BASE_URL = "https://api.openai.com/v1"
 CONF_API_VERSION = "api_version"
 CONF_SKIP_AUTHENTICATION = "skip_authentication"
 DEFAULT_SKIP_AUTHENTICATION = False
+CONF_FOLLOW_REDIRECTS = "follow_redirects"
+DEFAULT_FOLLOW_REDIRECTS = False
 CONF_API_PROVIDER = "api_provider"
 API_PROVIDERS = [
     {"key": "openai", "label": "OpenAI"},
@@ -242,7 +244,9 @@ SERVICE_TIER_OPTIONS = ["auto", "default", "flex", "priority"]
 
 # Reasoning Effort options (for o1, o3, o4, gpt-5 models)
 CONF_REASONING_EFFORT = "reasoning_effort"
+CONF_EXTRA_BODY = "extra_body"
 DEFAULT_REASONING_EFFORT = "low"
+DEFAULT_EXTRA_BODY = ""
 REASONING_EFFORT_OPTIONS = ["low", "medium", "high"]
 
 # Connection retry settings.

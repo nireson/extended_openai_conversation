@@ -9,11 +9,14 @@ import logging
 import re
 from typing import Any
 
-from openai import AsyncAzureOpenAI, AsyncClient, AsyncOpenAI, OpenAIError
 from openai import (
     APIConnectionError,
     APITimeoutError,
+    AsyncAzureOpenAI,
+    AsyncClient,
+    AsyncOpenAI,
     InternalServerError,
+    OpenAIError,
     RateLimitError,
 )
 
@@ -23,7 +26,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.httpx_client import get_async_client
+from homeassistant.helpers.httpx_client import (
+    create_async_httpx_client,
+    get_async_client,
+)
 from homeassistant.helpers.template import Template
 
 from .const import (
@@ -32,6 +38,7 @@ from .const import (
     CONF_BASE_URL,
     CONF_ORGANIZATION,
     DEFAULT_API_PROVIDER,
+    DEFAULT_FOLLOW_REDIRECTS,
     DEFAULT_MODEL_CONFIG,
     DEFAULT_RETRY_BACKOFF_FACTOR,
     DEFAULT_RETRY_INITIAL_DELAY,
@@ -81,7 +88,7 @@ def get_exposed_entities(hass: HomeAssistant) -> list[dict[str, Any]]:
 
         aliases: list[str] = []
         if entity and entity.aliases:
-            aliases = list(entity.aliases)
+            aliases = [str(a) for a in entity.aliases]
 
         exposed_entities.append(
             {
@@ -115,13 +122,15 @@ def convert_to_template(
 ) -> None:
     if template_keys is None:
         template_keys = ["data", "event_data", "target", "service"]
+    if hass is None:
+        raise ValueError("hass is required to convert settings to templates")
     _convert_to_template(settings, template_keys, hass, [])
 
 
 def _convert_to_template(
     settings: Any,
     template_keys: list[str],
-    hass: HomeAssistant | None,
+    hass: HomeAssistant,
     parents: list[str],
 ) -> None:
     if isinstance(settings, dict):
@@ -152,8 +161,15 @@ async def get_authenticated_client(
     organization: str | None,
     api_provider: str | None,
     skip_authentication: bool = False,
+    follow_redirects: bool = DEFAULT_FOLLOW_REDIRECTS,
 ) -> AsyncClient:
     """Validate OpenAI authentication."""
+
+    http_client = (
+        create_async_httpx_client(hass, follow_redirects=True)
+        if follow_redirects
+        else get_async_client(hass)
+    )
 
     client: AsyncClient
     if base_url and (is_azure_url(base_url) or api_provider == "azure"):
@@ -162,14 +178,14 @@ async def get_authenticated_client(
             azure_endpoint=base_url,
             api_version=api_version,
             organization=organization,
-            http_client=get_async_client(hass),
+            http_client=http_client,
         )
     else:
         client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
             organization=organization,
-            http_client=get_async_client(hass),
+            http_client=http_client,
         )
 
     if skip_authentication:
@@ -279,8 +295,7 @@ async def retry_with_backoff(
                     max_delay,
                 )
                 _LOGGER.warning(
-                    "OpenAI request attempt %d/%d failed (%s: %s), "
-                    "retrying in %.1fs",
+                    "OpenAI request attempt %d/%d failed (%s: %s), retrying in %.1fs",
                     attempt,
                     max_attempts,
                     type(err).__name__,
